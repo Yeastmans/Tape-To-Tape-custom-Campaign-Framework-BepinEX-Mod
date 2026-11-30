@@ -1,6 +1,6 @@
 # Squads, recruitment and rewards
 
-Campaign Studio Beta 1.0 targets the Windows roguelite game, build 25899138. Select a campaign on Home, enable **Use player teams**, then edit a team under **Custom teams**. **Custom teams only** restricts that campaign's squad selection. Select **None (base game)** on Home to return to normal play.
+Select a campaign on Home, enable **Use player teams**, then edit a team under **Custom teams**. **Custom teams only** restricts that campaign's squad selection. Select **None (base game)** on Home to return to normal play. For the supported Windows game build, see the [Campaign Studio installation guide](../../README.md#install-studio).
 
 ## Templates and behavior switches
 

@@ -2,11 +2,9 @@
 
 **Build your own hockey roguelite.** Create campaigns, edit players and teams, design branching maps, choose rewards, and make custom squads for **Tape to Tape**. Campaign Studio is the visual editor; the Custom Campaign Framework mod loads your creations into the game. No coding required.
 
-[Download Beta 1.0 revision 48](https://github.com/Yeastmans/Tape-To-Tape-custom-Campaign-Framework-BepinEX-Mod/releases/tag/beta-1.0-r48-build-1794537721060) · [Install Studio](#install-studio) · [Start here](#start-here) · [Create your first campaign](#create-your-first-campaign) · [Editor guide](#editor-guide) · [Troubleshooting](#troubleshooting) · [Join the mod Discord](https://discord.gg/Vc2wVMJ2Xf) · [Report an issue](https://github.com/Yeastmans/Tape-To-Tape-custom-Campaign-Framework-BepinEX-Mod/issues)
+[Download Beta 1.0 revision 49](https://github.com/Yeastmans/Tape-To-Tape-custom-Campaign-Framework-BepinEX-Mod/releases/tag/beta-1.0-r49-build-1796017888649) · [Install Studio](#install-studio) · [Start here](#start-here) · [Create your first campaign](#create-your-first-campaign) · [Editor guide](#editor-guide) · [Troubleshooting](#troubleshooting) · [Join the mod Discord](https://discord.gg/Vc2wVMJ2Xf) · [Report an issue](https://github.com/Yeastmans/Tape-To-Tape-custom-Campaign-Framework-BepinEX-Mod/issues)
 
-**Beta 1.0 revision 48 supports Tape to Tape public Steam build 26471720 on Windows.** The installer includes Campaign Studio and the in-game mod.
-
-The Discord buttons on Home and the beta notice now open the permanent Campaign Studio server invite. [Changelog](release/CHANGELOG.md)
+**Beta 1.0 revision 49 supports Tape to Tape public Steam build 26471720 on Windows.** The installer includes Campaign Studio and the in-game mod rebuilt against this game build. [Changelog](release/CHANGELOG.md)
 
 **This is a beta test.** Some features may not work as described or may be broken. Studio shows this notice before its main window on every launch. If you find a bug, [report it on GitHub](https://github.com/Yeastmans/Tape-To-Tape-custom-Campaign-Framework-BepinEX-Mod/issues).
 
@@ -35,7 +33,7 @@ The Discord buttons on Home and the beta notice now open the permanent Campaign 
 
 ### Windows
 
-**You need:** Windows x64, your own Steam copy of Tape to Tape, on the **public branch**. Beta 1.0 targets **game build 26372689**. The Windows installer includes the editor runtime and the required BepInEx 6 IL2CPP loader; Python and a separate .NET installation are not needed to use it.
+You need Windows x64 and a Steam copy of Tape to Tape on the **public branch**. The installer includes the BepInEx 6 IL2CPP loader and the editor runtime, so you can run Studio without installing Python or .NET separately.
 
 1. In Steam, right-click **Tape to Tape → Properties → Betas** and select **None** (the public branch). Let Steam finish updating.
 2. Launch the game once, then quit it. Close any old creator or Studio window.

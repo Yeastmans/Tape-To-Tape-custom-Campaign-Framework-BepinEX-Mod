@@ -1,2 +1,4 @@
-# Keep the upstream license bytes and whitespace verbatim.
+# Keep pinned third-party notices byte-identical on every checkout.
 installer/bepinex/BepInEx_LICENSE.txt -text -whitespace
+tools/ffmpeg/LICENSE -text
+tools/ffmpeg/README.txt -text
