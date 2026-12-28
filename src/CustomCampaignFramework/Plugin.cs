@@ -1773,6 +1773,8 @@ public class Plugin : BasePlugin
             InitialMatchSurface.Install();
             Log.LogInfo("[Campaign] DEFAULT MODE active — campaign gameplay patches disabled; exported player content remains available.");
             var dumpOnly = new Harmony("com.mods.customcampaign.dumponly");
+            try { CustomSquadMenu.InstallDefaultRandom(dumpOnly); }
+            catch (Exception ex) { Log.LogError("[RandomSquad] Could not install selection button: " + ex.Message); }
             try
             {
                 var refreshCampaign = AccessTools.Method(typeof(TitleScreen), "RefreshCampaignData");

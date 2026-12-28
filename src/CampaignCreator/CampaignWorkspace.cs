@@ -244,7 +244,7 @@ public sealed partial class CampaignWorkspace : UserControl
                         PlaceholderText = matchNodes.Count == 0 ? "No match nodes yet — add Match or Boss nodes in Maps" : "Assign to a match node…",
                         IsEnabled = team.FilePath != null && matchNodes.Count > 0,
                         ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<MatchNode>((n, _) => new TextBlock { Text = n == null ? "" :
-                            n.Label + (n.Team.Length == 0 ? " — open" : n.Team.Equals(key, StringComparison.OrdinalIgnoreCase) ? " — this team" : " — " + TeamName(n.Team)) })
+                            n.Label + (n.OpponentPool.Count > 0 ? " — replace pool" : n.Team.Length == 0 ? " — open" : n.Team.Equals(key, StringComparison.OrdinalIgnoreCase) ? " — this team" : " — " + TeamName(n.Team)) })
                     };
                     nodePicker.SelectionChanged += (_, _) =>
                     {

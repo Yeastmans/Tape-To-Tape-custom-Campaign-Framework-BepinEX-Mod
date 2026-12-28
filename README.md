@@ -2,9 +2,14 @@
 
 **Build your own hockey roguelite.** Create campaigns, edit players and teams, design branching maps, choose rewards, and make custom squads for **Tape to Tape**. Campaign Studio is the visual editor; the Custom Campaign Framework mod loads your creations into the game. No coding required.
 
-[Download Beta 1.0 revision 50](https://github.com/Yeastmans/Tape-To-Tape-custom-Campaign-Framework-BepinEX-Mod/releases/tag/beta-1.0-r50-build-1798498864052) · [Install Studio](#install-studio) · [Start here](#start-here) · [Create your first campaign](#create-your-first-campaign) · [Editor guide](#editor-guide) · [Troubleshooting](#troubleshooting) · [Join the mod Discord](https://discord.gg/Vc2wVMJ2Xf) · [Report an issue](https://github.com/Yeastmans/Tape-To-Tape-custom-Campaign-Framework-BepinEX-Mod/issues)
+[Download Beta 1.0 revision 51](https://github.com/Yeastmans/Tape-To-Tape-custom-Campaign-Framework-BepinEX-Mod/releases/tag/beta-1.0-r51-build-1798501407730) · [Install Studio](#install-studio) · [Start here](#start-here) · [Create your first campaign](#create-your-first-campaign) · [Editor guide](#editor-guide) · [Troubleshooting](#troubleshooting) · [Join the mod Discord](https://discord.gg/Vc2wVMJ2Xf) · [Report an issue](https://github.com/Yeastmans/Tape-To-Tape-custom-Campaign-Framework-BepinEX-Mod/issues)
 
-**Beta 1.0 revision 50 supports Tape to Tape public Steam build 26471720 on Windows.** The installer includes Campaign Studio and the in-game mod rebuilt against this game build. [Changelog](release/CHANGELOG.md)
+**Beta 1.0 revision 51 supports Tape to Tape public Steam build 26471720 on Windows.** The installer includes Campaign Studio and the in-game mod.
+
+- **Opponent pools**. In Studio, open a Match or Boss node and choose **Create opponent pool…**. Select teams and enter percentages totaling 100%. For example, give two teams 70% and 30%. The game picks once when it generates the map, and Continue keeps that opponent.
+- **Random squad**. On the squad selection screen, click **RANDOM** to highlight an unlocked squad from the current tab. Confirm the highlighted squad to proceed.
+
+[Changelog](release/CHANGELOG.md)
 
 **This is a beta test.** Some features may not work as described or may be broken. Studio shows this notice before its main window on every launch. If you find a bug, [report it on GitHub](https://github.com/Yeastmans/Tape-To-Tape-custom-Campaign-Framework-BepinEX-Mod/issues).
 

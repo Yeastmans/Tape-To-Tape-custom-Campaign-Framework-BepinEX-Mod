@@ -1,5 +1,10 @@
 # Changelog — Tape to Tape Custom Campaign Framework
 
+## Beta 1.0 revision 51
+
+- **Opponent pools**. In Studio, open a Match or Boss node and choose **Create opponent pool…**. Select teams and enter percentages totaling 100%. For example, give two teams 70% and 30%. The game picks once when it generates the map, and Continue keeps that opponent.
+- **Random squad**. On the squad selection screen, click **RANDOM** to highlight an unlocked squad from the current tab. Confirm the highlighted squad to proceed.
+
 ## Beta 1.0 revision 50
 
 - Rebuilt the Windows mod for public Steam build 26471720 and verified all 1,528 protected native methods against a fresh installation. The gameplay and editor features are the same as revision 49.

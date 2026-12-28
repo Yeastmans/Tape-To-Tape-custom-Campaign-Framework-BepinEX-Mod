@@ -143,6 +143,7 @@ internal static partial class CustomMapLayout
             // Unchanged NULL nodes still copy their native weights below.
             if (source?.mapTemplates == null || layout.Template >= source.mapTemplates.Count) throw new ArgumentException("Base map template is unavailable.");
             var original = source.mapTemplates[layout.Template];
+            layout.ResolveOpponentPools(() => System.Random.Shared.NextInt64(1_000_000_000_000_000L) / 10_000_000_000_000m);
             clone = UnityEngine.Object.Instantiate(source);
             clone.act = config.act;
             template = UnityEngine.Object.Instantiate(original);

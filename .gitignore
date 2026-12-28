@@ -390,3 +390,15 @@ tests/CustomRunActSummaryChecks/*
 tests/CustomSquadScrollChecks/*
 !tests/CustomSquadScrollChecks/*.cs
 !tests/CustomSquadScrollChecks/*.csproj
+!tests/RandomSquadChecks/
+tests/RandomSquadChecks/*
+!tests/RandomSquadChecks/*.cs
+!tests/RandomSquadChecks/*.csproj
+!tests/NodeOpponentPoolChecks/
+tests/NodeOpponentPoolChecks/*
+!tests/NodeOpponentPoolChecks/*.cs
+!tests/NodeOpponentPoolChecks/*.csproj
+!tests/OpponentPoolEditorChecks/
+tests/OpponentPoolEditorChecks/*
+!tests/OpponentPoolEditorChecks/*.cs
+!tests/OpponentPoolEditorChecks/*.csproj

@@ -70,6 +70,9 @@ public sealed partial class CampaignWorkspace
         foreach (var team in opponents)
             if (!NativeBound(team) && (!assignments.TryGetValue(Key(team), out var placed) || placed.Count == 0))
                 attention.Add(($"{team.DisplayName} isn't on any map node", "Assign", () => ShowSection(OpponentsSection)));
+        foreach (var node in nodes)
+            foreach (var key in node.OpponentPool.Keys.Where(key => !teamKeys.Contains(key)))
+                attention.Add(($"{node.Label} has a missing pool team ({key})", $"Open map {node.Map}", () => OpenMap(node.Map - 1)));
         foreach (var node in nodes.Where(n => n.Team.Length > 0 && !teamKeys.Contains(n.Team)))
             attention.Add(($"{node.Label} uses a team that no longer exists ({node.Team})", $"Open map {node.Map}", () => OpenMap(node.Map - 1)));
         if (attention.Count > 0)
@@ -117,7 +120,7 @@ public sealed partial class CampaignWorkspace
         {
             int index = map - 1;
             var onMap = nodes.Where(n => n.Map == map).ToList();
-            int filled = onMap.Count(n => n.Team.Length > 0), act = onMap.FirstOrDefault()?.Act ?? (index < acts.Length ? acts[index] : 1);
+            int filled = onMap.Count(n => n.Assigned), act = onMap.FirstOrDefault()?.Act ?? (index < acts.Length ? acts[index] : 1);
             var bar = new Grid { Height = 5, Background = StudioTheme.Hover, ColumnDefinitions = new ColumnDefinitions($"{Math.Max(filled, 0)}*,{Math.Max(onMap.Count - filled, onMap.Count == 0 ? 1 : 0)}*") };
             bar.Children.Add(new Border { Background = Good, CornerRadius = new CornerRadius(3) });
             var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
@@ -129,8 +132,8 @@ public sealed partial class CampaignWorkspace
             row.Click += (_, _) => { try { OpenMap(index); } catch (Exception ex) { message.Text = ex.Message; } };
             mapList.Children.Add(row);
         }
-        mapList.Children.Add(Muted("Match nodes without a team use the game's own opponents."));
-        var mapCard = OverviewCard(MapSection, "Maps", $"{nodes.Count(n => n.Team.Length > 0)} / {nodes.Count} match nodes set", mapList, "Open map editor");
+        mapList.Children.Add(Muted("Match nodes without a team or pool use the game's own opponents."));
+        var mapCard = OverviewCard(MapSection, "Maps", $"{nodes.Count(n => n.Assigned)} / {nodes.Count} match nodes set", mapList, "Open map editor");
 
         // Free agents
         int baseAgents = freeAgentsDirty ? selectedBaseAgents.Count : snapshot.SelectedBaseAgents;

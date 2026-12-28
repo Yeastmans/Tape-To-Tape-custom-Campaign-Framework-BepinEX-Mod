@@ -88,11 +88,11 @@ public sealed partial class MapEditorView : UserControl
         if (mapIndex < 0 || mapIndex >= drafts.Count) return;
         var draft = drafts[mapIndex];
         var node = draft.Layout!.Nodes.FirstOrDefault(n => n.Type is "Elite" or "Boss" && n.Layer == target.Layer && draft.Layout.NativeIndex(n) == target.Native);
-        if (node == null || node.Team.Equals(team, StringComparison.OrdinalIgnoreCase)) return;
+        if (node == null || node.OpponentPool.Count == 0 && node.Team.Equals(team, StringComparison.OrdinalIgnoreCase)) return;
         RefreshTeams();
         if (mapIndex == currentStage) Checkpoint();
         else { draft.Undo.Push(Snapshot(draft)); draft.Redo.Clear(); draft.Inherited = false; draft.SquadOverride = true; dirty = true; }
-        node.Team = team;
+        node.OpponentPool.Clear(); node.Team = team;
         if (mapIndex == currentStage) { Draw(); if (selected == node) Inspect(); Validate(); }
     }
     public MapEditorView(string contentRoot, string campaignDirectory, Func<string>? selectedTemplate = null, string? squadDirectory = null)
@@ -441,7 +441,7 @@ public sealed partial class MapEditorView : UserControl
             if (choice.SelectedIndex < 0 || choice.SelectedIndex >= options.Count) return;
             Checkpoint(); map = MapLayout.Parse(options[choice.SelectedIndex].Layout.Serialize());
             if (source.SelectedIndex == 0) map.VanillaRandom = true;
-            if (source.SelectedIndex == 1) foreach (var node in map.Nodes) node.Team = "";
+            if (source.SelectedIndex == 1) foreach (var node in map.Nodes) { node.Team = ""; node.OpponentPool.Clear(); }
             drafts[currentStage].Layout = map; NormalizeCampaign(); if (map.LookAct == 0) map.LookAct = Math.Clamp(map.BaseMap + 1, 1, 3); RefreshMapLook(); RefreshGeneration();
             // Preserve imported positions until an explicit fit action when the
             // source exceeds the native visible envelope. Save validation blocks it.
@@ -729,7 +729,7 @@ public sealed partial class MapEditorView : UserControl
             bool linked = connecting && selected != null && selected.Outgoing.Contains(n.Id);
             bool candidate = connecting && selected != null && n.Layer == selected.Layer + 1 && !linked;
             string colour = n == selected ? "#86EDD3" : candidate ? linked ? "#86EDD3" : "#689EC4" : n.Type == "Boss" ? "#735285" : "#344A65";
-            string name = n.Team.Length > 0 ? teamNames.GetValueOrDefault(n.Team, "Choose team") : NodeTitle(n);
+            string name = n.OpponentPool.Count > 0 ? $"{NodeTitle(n)} · Pool ({n.OpponentPool.Count})" : n.Team.Length > 0 ? teamNames.GetValueOrDefault(n.Team, "Choose team") : NodeTitle(n);
             var contents = new StackPanel { Spacing = 3 };
             contents.Children.Add(new TextBlock { Text = name, FontSize = 19, FontWeight = FontWeight.SemiBold, Foreground = Brush.Parse("#F0F5FB"), TextTrimming = TextTrimming.CharacterEllipsis });
             var picture = artwork.Get(n, map.LookAct > 0 ? map.LookAct : acts[currentStage]);
@@ -751,7 +751,8 @@ public sealed partial class MapEditorView : UserControl
                 tile.ZIndex = 2;
             }
             var p = NodePosition(n); Canvas.SetLeft(tile, p.X); Canvas.SetTop(tile, p.Y); tiles[n.Id] = tile; canvas.Children.Add(tile);
-            if (n.Team.Length > 0) ToolTip.SetTip(tile, name + "\n" + teamPreview.Description(n.Team));
+            if (n.OpponentPool.Count > 0) ToolTip.SetTip(tile, OpponentAssignments.PoolDescription(n, teamNames));
+            else if (n.Team.Length > 0) ToolTip.SetTip(tile, name + "\n" + teamPreview.Description(n.Team));
             tile.Click += (_, _) => {
                 if (connecting && selected != null)
                 {
@@ -859,14 +860,30 @@ public sealed partial class MapEditorView : UserControl
         }
         catch (Exception ex) { message.Text = "Could not edit random node: " + ex.Message; }
     }
+    private async Task EditOpponentPool(MapLayoutNode node)
+    {
+        try
+        {
+            var pool = await new OpponentPoolWindow(node, teamNames).ShowDialog<Dictionary<string, decimal>?>(detailsDialog ?? DialogOwner);
+            if (pool == null || map == null || !map.Nodes.Contains(node)) return;
+            if (pool.Count == node.OpponentPool.Count && pool.All(p => node.OpponentPool.GetValueOrDefault(p.Key) == p.Value)) return;
+            Checkpoint(); node.Team = ""; node.OpponentPool = pool;
+            Draw(); Inspect(); Validate();
+        }
+        catch (Exception ex) { message.Text = "Could not edit opponent pool: " + ex.Message; }
+    }
     private Control TeamAndStadiumFields(MapLayoutNode node)
     {
+        bool pooled = node.OpponentPool.Count > 0;
+        var editPool = Action(pooled ? "Edit opponent pool…" : "Create opponent pool…", async () => await EditOpponentPool(node));
+        editPool.Name = "EditOpponentPool";
         var choices = teamNames.ToList();
+        choices.Insert(0, new("", "Game chooses opponent"));
         if (node.Team.Length > 0 && !teamNames.ContainsKey(node.Team)) choices.Add(new(node.Team, "Missing team: " + node.Team));
         var teams = new ComboBox
         {
-            Name = "NodeTeam", ItemsSource = choices, SelectedIndex = choices.FindIndex(t => t.Key.Equals(node.Team, StringComparison.OrdinalIgnoreCase)),
-            PlaceholderText = "Choose an opponent team", HorizontalAlignment = HorizontalAlignment.Stretch,
+            Name = "NodeTeam", ItemsSource = choices, SelectedIndex = pooled ? -1 : choices.FindIndex(t => t.Key.Equals(node.Team, StringComparison.OrdinalIgnoreCase)),
+            PlaceholderText = "Choose to replace pool", HorizontalAlignment = HorizontalAlignment.Stretch,
             ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<KeyValuePair<string, string>>((t, _) => new TextBlock { Text = t.Value })
         };
         var stadiums = NodeSettingsWindow.Stadiums.ToList();
@@ -884,12 +901,15 @@ public sealed partial class MapEditorView : UserControl
         {
             image.Source = artwork.Get(node, acts[currentStage]);
             logo.Source = teamPreview.Logo(node.Team);
-            description.Text = teamPreview.Description(node.Team);
+            description.Text = pooled ? OpponentAssignments.PoolDescription(node, teamNames) : teamPreview.Description(node.Team);
         }
         teams.SelectionChanged += (_, _) =>
         {
-            if (teams.SelectedItem is not KeyValuePair<string, string> team || !teamNames.ContainsKey(team.Key) || team.Key == node.Team) return;
-            Checkpoint(); node.Team = team.Key; Preview(); Draw(); Validate();
+            if (teams.SelectedItem is not KeyValuePair<string, string> team || team.Key.Length > 0 && !teamNames.ContainsKey(team.Key)) return;
+            if (!pooled && team.Key.Equals(node.Team, StringComparison.OrdinalIgnoreCase)) return;
+            Checkpoint(); node.OpponentPool.Clear(); node.Team = team.Key;
+            if (pooled) Inspect(); else Preview();
+            Draw(); Validate();
         };
         stadium.SelectionChanged += (_, _) =>
         {
@@ -898,9 +918,9 @@ public sealed partial class MapEditorView : UserControl
         };
         Preview();
         return new StackPanel { Spacing = StudioTheme.SpaceMd, Children = {
-            new TextBlock { Text = "Team" }, teams,
+            new TextBlock { Text = pooled ? "Opponent pool active" : "Team" }, teams, editPool, description,
             new TextBlock { Text = "Stadium" }, stadium,
-            new Grid { Children = { image, logo } }, description
+            new Grid { Children = { image, logo } }
         } };
     }
     private void Inspect()
@@ -919,7 +939,7 @@ public sealed partial class MapEditorView : UserControl
             Checkpoint(); n.Type = type; n.CustomCoach = null;
             // Event nodes have no opponent picker. Do not retain a hidden match
             // assignment that makes the converted event impossible to save.
-            if (type is not "Elite" and not "Boss") { n.Team = ""; n.Stadium = ""; }
+            if (type is not "Elite" and not "Boss") { n.Team = ""; n.OpponentPool.Clear(); n.Stadium = ""; }
             Draw(); Inspect(); Validate();
         };
         inspector.Children.Add(new TextBlock { Text = "Node type" }); inspector.Children.Add(types);

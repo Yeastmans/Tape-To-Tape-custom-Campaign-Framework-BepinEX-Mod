@@ -13,6 +13,7 @@ public sealed class MapLayoutNode
     public double X { get; set; }
     public double Y { get; set; }
     public string Team { get; set; } = "";
+    public Dictionary<string, decimal> OpponentPool { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public string Stadium { get; set; } = "";
     // Zero preserves the native match setting; duration is in real-time minutes.
     public int PeriodCount { get; set; }
@@ -75,6 +76,9 @@ public sealed class MapLayout
             n.Layer.ToString(), n.Type, n.X.ToString("R", CultureInfo.InvariantCulture), n.Y.ToString("R", CultureInfo.InvariantCulture),
             n.Team, string.Join(",", n.Outgoing), n.SourceLayer.ToString(), n.SourceNode.ToString(), n.TalentRewards.ToString(), n.RelicRewards.ToString(), n.GmChoices.ToString(), n.EliteGroup, n.EliteTeam }.Select(Encode)));
         // Optional editor metadata keeps the existing 13-field node records compatible.
+        foreach (var n in Nodes.Where(n => n.OpponentPool.Count > 0))
+            d.Set("Opponent pool " + n.Id, string.Join("|", n.OpponentPool.Select(p =>
+                Encode(p.Key) + ":" + p.Value.ToString(CultureInfo.InvariantCulture))));
         foreach (var n in Nodes.Where(n => n.Type == "Coach" && n.CustomCoach != null))
             d.Set("Custom coach " + n.Id, n.CustomCoach.Encode());
         foreach (var n in Nodes.Where(n => n.GmRole != GoalieFreeAgents.Skaters)) d.Set("Recruit role " + n.Id, n.GmRole);
@@ -109,6 +113,19 @@ public sealed class MapLayout
         }
         foreach (var node in map.Nodes)
         {
+            string poolKey = "Opponent pool " + node.Id;
+            if (d.Fields.ContainsKey(poolKey))
+            {
+                foreach (string entry in d.Get(poolKey).Split('|'))
+                {
+                    var parts = entry.Split(':');
+                    if (parts.Length != 2 || parts[0].Length == 0 ||
+                        !decimal.TryParse(parts[1], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                            CultureInfo.InvariantCulture, out var percent) ||
+                        !node.OpponentPool.TryAdd(Uri.UnescapeDataString(parts[0]), percent))
+                        throw new ArgumentException("Invalid or duplicate opponent in pool for node " + node.Id);
+                }
+            }
             string customCoach = d.Get("Custom coach " + node.Id);
             if (customCoach.Length > 0)
             {
@@ -134,6 +151,27 @@ public sealed class MapLayout
         }
         return map;
     }
+    // The generator owns this parsed copy. Save receipts then contain fixed opponents,
+    // so Continue uses the same assignments even after the author edits a pool.
+    public void ResolveOpponentPools(Func<decimal> rollPercent)
+    {
+        foreach (var node in Nodes.Where(n => n.OpponentPool.Count > 0))
+        {
+            decimal roll = rollPercent();
+            if (roll < 0 || roll >= 100) throw new ArgumentOutOfRangeException(nameof(rollPercent));
+            decimal limit = 0;
+            foreach (var opponent in node.OpponentPool)
+            {
+                limit += opponent.Value;
+                if (roll >= limit) continue;
+                node.Team = opponent.Key;
+                break;
+            }
+            if (node.Team.Length == 0) throw new InvalidOperationException("Opponent percentages must total 100%.");
+            node.OpponentPool.Clear();
+        }
+    }
+
     public List<string> Validate(IEnumerable<string> teamKeys)
     {
         var errors = new List<string>();
@@ -172,6 +210,16 @@ public sealed class MapLayout
             if (n.Type == "Boss" && n.Layer != last) errors.Add(label + ": the boss must finish the map.");
             if (double.IsNaN(n.X) || double.IsInfinity(n.X) || double.IsNaN(n.Y) || double.IsInfinity(n.Y) || Math.Abs(n.X) > 1000 || Math.Abs(n.Y) > 1000) errors.Add(label + ": position is outside the supported range.");
             if (n.Team.Length > 0 && (!teams.Contains(n.Team) || (n.Type != "Elite" && n.Type != "Boss"))) errors.Add(label + ": assign a campaign team to an Elite or Boss match.");
+            if (n.OpponentPool.Count > 0)
+            {
+                if (n.Team.Length > 0 || (n.Type != "Elite" && n.Type != "Boss"))
+                    errors.Add(label + ": choose either a fixed opponent or a pool on a Match or Boss node.");
+                if (n.OpponentPool.Keys.Any(k => string.IsNullOrWhiteSpace(k) || !teams.Contains(k)) ||
+                    n.OpponentPool.Keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != n.OpponentPool.Count)
+                    errors.Add(label + ": choose distinct campaign opponents for the pool.");
+                if (n.OpponentPool.Values.Any(p => p <= 0 || p > 100) || n.OpponentPool.Values.Sum() != 100)
+                    errors.Add(label + ": opponent percentages must be positive and total 100%.");
+            }
             if (n.TalentRewards < 0 || n.TalentRewards > 10 || n.RelicRewards < 0 || n.RelicRewards > 10 || n.GmChoices < 1 || n.GmChoices > 20) errors.Add(label + ": invalid reward or recruitment count.");
             if (n.GmRole != GoalieFreeAgents.Skaters && n.GmRole != GoalieFreeAgents.Goalies) errors.Add(label + ": invalid recruitment role.");
             if (n.Outgoing.Distinct().Count() != n.Outgoing.Count) errors.Add(label + ": duplicate connection.");

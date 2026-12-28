@@ -6,14 +6,19 @@ namespace CampaignCreator;
 /// <summary>A node that takes an opponent (Elite/Boss). Identified by position, since template maps get fresh node ids on every load.</summary>
 public sealed record MatchNode(int Map, int Act, int Layer, int Native, bool Boss, string Team)
 {
+    public IReadOnlyDictionary<string, decimal> OpponentPool { get; init; } = new Dictionary<string, decimal>();
+    public bool Assigned => Team.Length > 0 || OpponentPool.Count > 0;
     public string Label => $"Map {Map} · Layer {Layer + 1} · Node {Native + 1}" + (Boss ? " (Boss)" : "");
 }
 
 public static class OpponentAssignments
 {
+    internal static string PoolDescription(MapLayoutNode node, IReadOnlyDictionary<string, string> teams) =>
+        string.Join("\n", node.OpponentPool.Select(p => $"{teams.GetValueOrDefault(p.Key, "Missing team: " + p.Key)} · {p.Value}%"));
+
     public static List<MatchNode> MatchNodes(IEnumerable<(int Map, int Act, MapLayout Layout)> layouts) =>
         layouts.OrderBy(p => p.Map).SelectMany(p => p.Layout.Nodes.Where(n => n.Type is "Elite" or "Boss")
-            .Select(n => new MatchNode(p.Map, p.Act, n.Layer, p.Layout.NativeIndex(n), n.Type == "Boss", n.Team))
+            .Select(n => new MatchNode(p.Map, p.Act, n.Layer, p.Layout.NativeIndex(n), n.Type == "Boss", n.Team) { OpponentPool = n.OpponentPool })
             .OrderBy(n => n.Layer).ThenBy(n => n.Native)).ToList();
     private static List<MapLayout>? baseMaps;
     /// <summary>The campaign's maps as the map editor would open them, read without creating an editor (which can mark maps dirty).</summary>
@@ -35,12 +40,16 @@ public static class OpponentAssignments
     public static Dictionary<string, List<string>> FromLayouts(IEnumerable<(int Map, MapLayout Layout)> layouts)
     {
         var result = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (number, layout) in layouts.OrderBy(p => p.Map))
-            foreach (var node in layout.Nodes.Where(n => n.Team.Length > 0 && n.Type is "Elite" or "Boss").OrderBy(n => n.Layer))
-            {
-                if (!result.TryGetValue(node.Team, out var nodes)) result[node.Team] = nodes = new();
-                nodes.Add($"Map {number} · Layer {node.Layer + 1} · Node {layout.NativeIndex(node) + 1}" + (node.Type == "Boss" ? " (Boss)" : ""));
-            }
+        void Add(string team, string label)
+        {
+            if (!result.TryGetValue(team, out var nodes)) result[team] = nodes = new();
+            nodes.Add(label);
+        }
+        foreach (var node in MatchNodes(layouts.Select(p => (p.Map, 0, p.Layout))))
+        {
+            if (node.Team.Length > 0) Add(node.Team, node.Label);
+            foreach (var (key, chance) in node.OpponentPool) Add(key, $"{node.Label} · Pool {chance}%");
+        }
         return result;
     }
     public static Dictionary<string, List<string>> Load(string campaign)

@@ -30,7 +30,9 @@ internal static class CustomSquadMenu
     };
     private static bool open;
     private static bool customOnly;
-    private static int gatewayInputFrame = -1;
+    private static Button randomButton;
+    private static Vector4 originalTitleMargin;
+    private static int selectionInputFrame = -1;
     private static bool openingGateway;
     private static string title;
     private static TMPro.TextMeshProUGUI entryLabel;
@@ -51,14 +53,27 @@ internal static class CustomSquadMenu
     private static BishopGames.UI.AbstractNavigable nativeDefaultNavigable;
     private static readonly List<GameObject> gatewayHidden = new();
 
-    internal static void Install(Harmony harmony)
+    internal static void InstallDefaultRandom(Harmony harmony)
     {
-        CampaignSquadSetup.Install(harmony);
+        // The base-game path skips campaign registration and the custom page hooks.
+        harmony.Patch(AccessTools.Method(typeof(ChooseMetaMenu), "SetupMetas"),
+            postfix: new HarmonyMethod(typeof(PatchChooseMetaUI), nameof(PatchChooseMetaUI.PostfixMenu)));
+        InstallSelectionHooks(harmony);
+    }
+
+    private static void InstallSelectionHooks(Harmony harmony)
+    {
         Patch(harmony, "OnMetaClicked", nameof(Click));
         Patch(harmony, "ConfirmSelections", nameof(Confirm));
         Patch(harmony, "SetState", nameof(ChangeState));
         harmony.Patch(AccessTools.Method(typeof(ChooseMetaMenu), "SetState"),
             postfix: new HarmonyMethod(typeof(CustomSquadMenu), nameof(StateChanged)));
+    }
+
+    internal static void Install(Harmony harmony)
+    {
+        CampaignSquadSetup.Install(harmony);
+        InstallSelectionHooks(harmony);
         var highlight = AccessTools.Method(typeof(ChooseMetaMenu), "SetHighlightedMeta");
         if (highlight == null) throw new MissingMethodException(typeof(ChooseMetaMenu).FullName, "SetHighlightedMeta");
         harmony.Patch(highlight, prefix: new HarmonyMethod(typeof(CustomSquadMenu), nameof(BeforeHighlight)),
@@ -121,6 +136,12 @@ internal static class CustomSquadMenu
     internal static void Build(ChooseMetaMenu instance)
     {
         RestoreSquadDetails();
+        if (randomButton != null)
+        {
+            SetRandomVisible(false);
+            UnityEngine.Object.Destroy(randomButton.gameObject);
+            randomButton = null;
+        }
         SetGatewayArt(false);
         if (cardParent != null) foreach (var item in custom) if (item != null) item.transform.SetParent(cardParent, false);
         pageScroll?.SetOpen(false);
@@ -131,7 +152,7 @@ internal static class CustomSquadMenu
             UnityEngine.Object.Destroy(customPage.gameObject);
             customPage = null;
         }
-        if (menu != null && menu.m_MetaTeamsLayout != null) menu.m_MetaTeamsLayout.enabled = gridWasEnabled;
+        if (custom.Count > 0 && menu != null && menu.m_MetaTeamsLayout != null) menu.m_MetaTeamsLayout.enabled = gridWasEnabled;
         RestoreDefaultBeforeBuild(instance);
         gatewayGraphics.Clear(); gatewayAnimators.Clear();
         menu = instance;
@@ -139,8 +160,16 @@ internal static class CustomSquadMenu
         string campaignFile = Path.Combine(Plugin.ModFolder, "campaign.txt");
         customOnly = Plugin.PlayerTeamsEnabled && File.Exists(campaignFile) && new CampaignDocument(File.ReadAllText(campaignFile)).Get("Custom Squads Only").Equals("yes", StringComparison.OrdinalIgnoreCase);
         custom.Clear(); vanilla.Clear(); originallyActive.Clear(); nativeNeighbors.Clear(); open = false;
-        gatewayInputFrame = -1; openingGateway = false;
+        selectionInputFrame = -1; openingGateway = false;
         if (menu.m_MetaItems == null) return;
+        if (Plugin.IsDefaultMode)
+        {
+            customOnly = false;
+            foreach (var tile in menu.m_MetaItems)
+                if (tile != null) vanilla.Add(tile);
+            BuildRandomButton();
+            return;
+        }
         foreach (var item in menu.m_MetaItems)
         {
             if (item == null) continue;
@@ -166,6 +195,7 @@ internal static class CustomSquadMenu
                     : "Add a custom squad to this campaign in Campaign Studio, then reopen squad selection.";
                 if (menu.m_MetaTeamsParent != null) menu.m_MetaTeamsParent.RegisterChildren(false);
             }
+            else if (vanilla.Count > 0 || menu.m_MetaFinalTeamItem != null) BuildRandomButton();
             return;
         }
         // SetupMetas has already linked the native grid, including Gauntlet.
@@ -269,7 +299,61 @@ internal static class CustomSquadMenu
         labelRect.pivot = new Vector2(.5f, .5f); labelRect.anchoredPosition = Vector2.zero;
         labelRect.sizeDelta = Vector2.zero;
         if (customOnly) OpenGateway(); else Show(false);
+        BuildRandomButton();
         Plugin.Log.LogInfo($"[CustomSquadMenu] {custom.Count} campaign squads moved into Custom Squads menu");
+    }
+    private static void BuildRandomButton()
+    {
+        if (menu.m_Title == null) return;
+        // Keep the action outside the scrolling content and native tile grid.
+        originalTitleMargin = menu.m_Title.margin;
+        var obj = new GameObject("RandomSquad");
+        obj.transform.SetParent(menu.m_Title.transform, false);
+        var image = obj.AddComponent<Image>();
+        image.color = new Color(.12f, .38f, .56f, 1);
+        var rect = image.rectTransform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1, .5f);
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = new Vector2(120, 40);
+        obj.AddComponent<LayoutElement>().ignoreLayout = true;
+        randomButton = obj.AddComponent<Button>();
+        randomButton.targetGraphic = image;
+        randomButton.navigation = new Navigation { mode = Navigation.Mode.None };
+        randomButton.onClick.AddListener((UnityEngine.Events.UnityAction)(Action)HighlightRandom);
+
+        var label = new GameObject("Label");
+        label.transform.SetParent(rect, false);
+        var text = label.AddComponent<TMPro.TextMeshProUGUI>();
+        text.font = menu.m_Title.font;
+        text.text = "RANDOM";
+        text.fontSize = 20;
+        text.color = Color.white;
+        text.alignment = TMPro.TextAlignmentOptions.Center;
+        text.raycastTarget = false;
+        text.rectTransform.anchorMin = Vector2.zero;
+        text.rectTransform.anchorMax = Vector2.one;
+        text.rectTransform.offsetMin = text.rectTransform.offsetMax = Vector2.zero;
+        SetRandomVisible(menu.m_CurrentState == ChooseMetaMenu.EState.SelectMeta);
+    }
+    private static void SetRandomVisible(bool visible)
+    {
+        if (randomButton == null) return;
+        randomButton.gameObject.SetActive(visible);
+        if (menu == null || menu.m_Title == null) return;
+        var margin = originalTitleMargin;
+        if (visible) margin.z += 128;
+        menu.m_Title.margin = margin;
+    }
+    private static void HighlightRandom()
+    {
+        if (menu == null || menu.m_CurrentState != ChooseMetaMenu.EState.SelectMeta || ConsumingSelectionInput) return;
+        var item = RandomSquad.Pick(menu, open, customOnly, vanilla, custom, System.Random.Shared.Next);
+        if (item == null) return;
+        ConsumeSelectionInput();
+        if (menu.m_LockedInMeta != null) menu.m_LockedInMeta.SetToggled(false);
+        menu.m_LockedInMeta = null;
+        menu.SetHighlightedMeta(item);
+        SelectTile(item);
     }
     private static bool IsEntry(BishopGames.UI.AbstractNavigable nav)
         => custom.Count > 0 && nav != null && custom[0].Navigable == nav;
@@ -277,7 +361,7 @@ internal static class CustomSquadMenu
     public static bool Click(ChooseMetaMenu __instance, BishopGames.UI.AbstractNavigable __0)
     {
         if (__instance == menu && customOnly && !custom.Exists(item => item != null && item.Navigable == __0)) return false;
-        if (__instance == menu && ConsumingGatewayInput) return false;
+        if (__instance == menu && ConsumingSelectionInput) return false;
         if (__instance != menu || custom.Count == 0 || open || !IsEntry(__0)) return true;
         OpenGateway();
         return false;
@@ -285,7 +369,7 @@ internal static class CustomSquadMenu
     public static bool Confirm(ChooseMetaMenu __instance, ref bool __result)
     {
         if (__instance == menu && customOnly && !custom.Contains(menu.CurrentMeta)) { __result = false; return false; }
-        if (__instance == menu && ConsumingGatewayInput) { __result = false; return false; }
+        if (__instance == menu && ConsumingSelectionInput) { __result = false; return false; }
         // Controller/keyboard confirmation bypasses OnMetaClicked entirely.
         if (__instance != menu || open || custom.Count == 0
             || menu.m_CurrentState != ChooseMetaMenu.EState.SelectMeta || menu.CurrentMeta != custom[0]) return true;
@@ -297,7 +381,7 @@ internal static class CustomSquadMenu
     {
         if (__instance == menu && customOnly && menu.m_CurrentState == ChooseMetaMenu.EState.SelectMeta
             && __0 == ChooseMetaMenu.EState.SelectDifficulty && !custom.Contains(menu.CurrentMeta)) return false;
-        if (__instance == menu && ConsumingGatewayInput
+        if (__instance == menu && ConsumingSelectionInput
             && menu.m_CurrentState == ChooseMetaMenu.EState.SelectMeta && __0 != ChooseMetaMenu.EState.SelectMeta) return false;
         if (__instance != menu || open || custom.Count == 0 || menu.CurrentMeta != custom[0]
             || menu.m_CurrentState != ChooseMetaMenu.EState.SelectMeta || __0 == ChooseMetaMenu.EState.SelectMeta) return true;
@@ -305,34 +389,37 @@ internal static class CustomSquadMenu
         OpenGateway();
         return false;
     }
-    private static bool ConsumingGatewayInput => openingGateway || gatewayInputFrame == Time.frameCount;
+    private static bool ConsumingSelectionInput => openingGateway || selectionInputFrame == Time.frameCount;
+    private static void ConsumeSelectionInput()
+    {
+        // A single gesture can call Click, Confirm and SetState in the same
+        // frame. Wait for a fresh press before advancing to difficulty.
+        selectionInputFrame = Time.frameCount;
+        if (menu.m_StartRunInput != null)
+            foreach (var input in menu.m_StartRunInput)
+                if (input != null && input.m_IsButtonPressed) input.m_IsExpectingButtonRelease = true;
+    }
     private static void OpenGateway()
     {
-        // Stamp before any native callbacks. A single mouse/controller gesture
-        // can call Click, Confirm and SetState in the same frame; changing open
-        // alone previously let the later callback advance the first real squad.
-        gatewayInputFrame = Time.frameCount;
+        ConsumeSelectionInput();
         openingGateway = true;
         try
         {
-            // Use the game's release latch for a held confirm action. Only
-            // latch inputs currently down, so the next fresh press is retained.
-            if (menu.m_StartRunInput != null)
-                foreach (var input in menu.m_StartRunInput)
-                    if (input != null && input.m_IsButtonPressed) input.m_IsExpectingButtonRelease = true;
             Show(true);
             menu.m_LockedInMeta = null;
             custom[0].SetToggled(false);
             menu.m_HighlightedMeta = null;
             menu.SetHighlightedMeta(custom[0]);
             SelectTile(custom[0]);
-            Plugin.Log.LogInfo($"[CustomSquadMenu] Gateway input consumed at frame {gatewayInputFrame}; waiting for a fresh squad selection");
+            Plugin.Log.LogInfo($"[CustomSquadMenu] Gateway input consumed at frame {selectionInputFrame}; waiting for a fresh squad selection");
         }
         finally { openingGateway = false; }
     }
     public static void StateChanged(ChooseMetaMenu __instance)
     {
-        if (__instance != menu || customPage == null) return;
+        if (__instance != menu) return;
+        SetRandomVisible(menu.m_CurrentState == ChooseMetaMenu.EState.SelectMeta);
+        if (customPage == null) return;
         // Native difficulty/lineup transitions hide the original grid. Our
         // independent page must follow the same state instead of lingering.
         bool visible = open && menu.m_CurrentState == ChooseMetaMenu.EState.SelectMeta;

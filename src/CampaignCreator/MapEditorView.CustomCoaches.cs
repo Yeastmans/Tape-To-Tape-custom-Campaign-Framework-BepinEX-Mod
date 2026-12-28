@@ -15,7 +15,7 @@ public sealed partial class MapEditorView
             if (placeholder != null) {
                 if (!map.Nodes.Contains(placeholder)) return;
                 Checkpoint(); placeholder.Type = "Coach"; placeholder.CustomCoach = result.Copy();
-                placeholder.Team = ""; placeholder.Stadium = ""; selected = placeholder;
+                placeholder.Team = ""; placeholder.OpponentPool.Clear(); placeholder.Stadium = ""; selected = placeholder;
                 Draw(); Inspect(); Validate();
             } else AddLayerNode(layer, newLayer, "Coach", result);
         } catch (Exception ex) { message.Text = "Could not use Custom Coach: " + ex.Message; Inspect(); }
